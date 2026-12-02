@@ -16,7 +16,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { urduError } from "@/lib/errors"
-import { useTableRows } from "@/lib/queries"
+import { refreshAll, useTableRows } from "@/lib/queries"
 import { getSupabase } from "@/lib/supabaseClient"
 import { cn } from "@/lib/utils"
 
@@ -38,6 +38,17 @@ export function CrudPage<T extends { id: string }>({ config }: { config: EntityC
   }, [data, deferredSearch, config])
 
   async function remove(row: T) {
+    if (config.remove) {
+      try {
+        toast.success(await config.remove(row))
+      } catch (error) {
+        toast.error(urduError(error))
+        throw error
+      }
+      // پارٹی کے ساتھ کھاتے / پرچیاں بھی گئیں — ڈیش بورڈ، کھاتے، رپورٹس سب تازہ
+      await refreshAll()
+      return
+    }
     const { error } = await getSupabase().from(config.table).delete().eq("id", row.id)
     if (error) {
       toast.error(urduError(error))
@@ -190,6 +201,7 @@ export function CrudPage<T extends { id: string }>({ config }: { config: EntityC
         muannas={config.muannas}
         fields={config.fields}
         record={dialog?.record}
+        duplicateCheck={config.duplicateCheck}
       />
     </>
   )

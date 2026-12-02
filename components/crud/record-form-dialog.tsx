@@ -1,10 +1,10 @@
 "use client"
 
-import { Loader2, Save } from "lucide-react"
+import { CircleAlert, History, Loader2, Save, TriangleAlert } from "lucide-react"
 import { useId, useLayoutEffect, useState } from "react"
 import { toast } from "sonner"
-import { mutate } from "swr"
-import type { CrudTable, FieldDef } from "@/components/crud/types"
+import useSWR, { mutate } from "swr"
+import type { CrudTable, DuplicateCheck, FieldDef } from "@/components/crud/types"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -14,7 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { toNumber } from "@/lib/calc"
 import { urduError } from "@/lib/errors"
-import { formatTareekh } from "@/lib/format"
+import { formatTareekh, formatWaqt } from "@/lib/format"
+import { fetchTable } from "@/lib/queries"
 import { getSupabase } from "@/lib/supabaseClient"
 import { cn } from "@/lib/utils"
 
@@ -57,6 +58,7 @@ export function RecordFormDialog<T extends { id: string }>({
   record,
   prefill,
   onSaved,
+  duplicateCheck,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -68,8 +70,12 @@ export function RecordFormDialog<T extends { id: string }>({
   record?: T | null
   prefill?: Values
   onSaved?: (row: T) => void
+  duplicateCheck?: DuplicateCheck<T>
 }) {
   const isEdit = Boolean(record)
+  // جن ٹیبلز میں updated_at ہے (پارٹیاں) ان کی آخری ترمیم کی تاریخ
+  const hasUpdatedAt = Boolean(record && "updated_at" in record)
+  const updatedAt = hasUpdatedAt ? ((record as { updated_at?: string | null }).updated_at ?? null) : null
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -77,6 +83,20 @@ export function RecordFormDialog<T extends { id: string }>({
         <DialogHeader>
           <DialogTitle>{isEdit ? `${singular} میں ترمیم کریں` : `${muannas ? "نئی" : "نیا"} ${singular} شامل کریں`}</DialogTitle>
           <DialogDescription>ستارے (*) والے خانے ضروری ہیں۔</DialogDescription>
+          {hasUpdatedAt &&
+            (updatedAt ? (
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-destructive">
+                <History className="size-4 shrink-0" />
+                <span>
+                  اس {singular} میں آخری ترمیم {formatTareekh(updatedAt)} کو (<span dir="ltr" className="font-num">{formatWaqt(updatedAt)}</span>) ہوئی
+                </span>
+              </p>
+            ) : (
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <History className="size-4 shrink-0" />
+                اس {singular} میں اب تک کوئی ترمیم نہیں ہوئی
+              </p>
+            ))}
         </DialogHeader>
         {open && (
           <RecordForm
@@ -87,6 +107,7 @@ export function RecordFormDialog<T extends { id: string }>({
             fields={fields}
             record={record}
             prefill={prefill}
+            duplicateCheck={duplicateCheck}
             onDone={(row) => {
               onOpenChange(false)
               onSaved?.(row as T)
@@ -105,6 +126,7 @@ function RecordForm<T extends { id: string }>({
   fields,
   record,
   prefill,
+  duplicateCheck,
   onDone,
 }: {
   table: CrudTable
@@ -113,6 +135,7 @@ function RecordForm<T extends { id: string }>({
   fields: FieldDef[]
   record?: T | null
   prefill?: Values
+  duplicateCheck?: DuplicateCheck<T>
   onDone: (row: T) => void
 }) {
   const formId = useId()
@@ -121,6 +144,10 @@ function RecordForm<T extends { id: string }>({
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+
+  // ملتے جلتے ریکارڈ کی جانچ — وہی SWR key جو فہرست کی ہے، اس لیے الگ سے لوڈ نہیں ہوتا
+  const existing = useSWR<T[]>(duplicateCheck ? table : null, () => fetchTable<T>(table))
+  const duplicate = duplicateCheck?.(values, existing.data ?? [], record?.id ?? null) ?? null
 
   // Activity سے چھپنے پر غلطیوں کے پیغام صاف
   useLayoutEffect(() => () => setErrors({}), [])
@@ -148,6 +175,10 @@ function RecordForm<T extends { id: string }>({
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!validate()) return
+    if (duplicate?.block) {
+      toast.error("یہ نام پہلے سے موجود ہے — فارم کے نیچے سرخ پیغام دیکھیں")
+      return
+    }
     setBusy(true)
     const payload = toPayload(fields, values)
     const query = record
@@ -281,6 +312,18 @@ function RecordForm<T extends { id: string }>({
           )
         })}
       </div>
+      {duplicate && (
+        <div
+          role={duplicate.block ? "alert" : "status"}
+          className={cn(
+            "flex items-start gap-2 rounded-lg p-3 text-sm",
+            duplicate.block ? "bg-destructive/10 text-destructive ring-1 ring-destructive/30" : "bg-secondary text-secondary-foreground",
+          )}
+        >
+          {duplicate.block ? <CircleAlert className="mt-1 size-4 shrink-0" /> : <TriangleAlert className="mt-1 size-4 shrink-0" />}
+          <div>{duplicate.message}</div>
+        </div>
+      )}
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="outline" disabled={busy}>

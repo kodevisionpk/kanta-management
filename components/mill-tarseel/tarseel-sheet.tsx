@@ -40,6 +40,9 @@ export function tarseelSearchText(r: Row) {
 
 const sum = (rows: Row[], key: keyof Row) => rows.reduce((s, r) => s + Number(r[key] ?? 0), 0)
 
+/** بقایا وزن = کل وزن − خالی وزن (کلو) */
+const baqayaWazan = (r: Row) => Number(r.kul_wazan_kg) - Number(r.khali_wazan_kg ?? 0)
+
 const Khali = () => <span className="text-muted-foreground print:text-black">—</span>
 const Matn = ({ v }: { v: string | null }) => (v ? <>{v}</> : <Khali />)
 /** کوڈ والے خانے (ٹوکن، گاڑی، پرمٹ، موبائل) — بائیں سے دائیں */
@@ -94,15 +97,27 @@ export const TARSEEL_COLUMNS: Col[] = [
   },
   { label: "شوگر مل", cell: (r) => millKaNaam(r) },
   { label: "تاریخ", cell: (r) => formatTareekh(r.tareekh) },
-  { label: "ٹوکن نمبر", cell: (r) => <Code v={r.token_number} /> },
+  { label: "ٹوکن نمبر / کمپیوٹر سیریل نمبر", cell: (r) => <Code v={r.token_number} /> },
   { label: "گاڑی نمبر", cell: (r) => <Code v={r.gaari_number} /> },
   { label: "ڈرائیور کا نام", cell: (r) => <Matn v={r.driver_naam} /> },
   { label: "ڈرائیور موبائل", cell: (r) => <Code v={r.driver_mobile} /> },
   { label: "بلٹی / اڈا", cell: (r) => <Matn v={r.builty_adda} /> },
-  { label: "پرمٹ نمبر", cell: (r) => <Code v={r.permit_number} /> },
+  // نمبر بھی ہو سکتا ہے اور نام بھی — dir="auto" خود رخ چنتا ہے
+  { label: "پرمٹ نمبر / نام", cell: (r) => (r.permit_number ? <bdi dir="auto">{r.permit_number}</bdi> : <Khali />) },
   { label: "ورائٹی", cell: (r) => <Matn v={r.variety} /> },
   { label: "کل وزن (کلو)", num: true, cell: (r) => <Kg v={r.kul_wazan_kg} />, total: (rows) => <Kg v={sum(rows, "kul_wazan_kg")} /> },
-  { label: "من / کلو", num: true, cell: (r) => <MannKilo kg={r.kul_wazan_kg} />, total: (rows) => <MannKilo kg={sum(rows, "kul_wazan_kg")} /> },
+  {
+    label: "خالی وزن (کلو)",
+    num: true,
+    cell: (r) => (Number(r.khali_wazan_kg) ? <Kg v={r.khali_wazan_kg} /> : <Khali />),
+    total: (rows) => <Kg v={sum(rows, "khali_wazan_kg")} />,
+  },
+  {
+    label: "بقایا وزن (من / کلو)",
+    num: true,
+    cell: (r) => <MannKilo kg={baqayaWazan(r)} />,
+    total: (rows) => <MannKilo kg={rows.reduce((s, r) => s + baqayaWazan(r), 0)} />,
+  },
   {
     label: "کٹوتی (کلو)",
     num: true,
@@ -115,9 +130,10 @@ export const TARSEEL_COLUMNS: Col[] = [
     cell: (r) => <Kg v={r.saafi_wazan_kg} />,
     total: (rows) => <Kg v={sum(rows, "saafi_wazan_kg")} />,
   },
+  // ڈیٹا بیس میں mill_kiraya — پہلے «کرایہ مل» کہلاتا تھا
+  { label: "کل رقم", num: true, cell: (r) => <Rs v={r.mill_kiraya} />, total: (rows) => <Rs v={sum(rows, "mill_kiraya")} /> },
   { label: "ریٹ (فی من)", num: true, cell: (r) => <Rs v={r.rate} /> },
   { label: "گاڑی کرایہ", num: true, cell: (r) => <Rs v={r.gaari_kiraya} />, total: (rows) => <Rs v={sum(rows, "gaari_kiraya")} /> },
-  { label: "کرایہ مل", num: true, cell: (r) => <Rs v={r.mill_kiraya} />, total: (rows) => <Rs v={sum(rows, "mill_kiraya")} /> },
   {
     label: "بقایا صافی رقم",
     num: true,

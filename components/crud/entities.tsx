@@ -3,12 +3,13 @@
 import Link from "next/link"
 import { BookOpenText, Factory, IdCard, MapPin, Phone, ShieldCheck, Truck, Users } from "lucide-react"
 import { CrudPage } from "@/components/crud/crud-page"
-import type { EntityConfig, FieldDef } from "@/components/crud/types"
+import type { DuplicateCheck, EntityConfig, FieldDef } from "@/components/crud/types"
 import { Num, Raqam } from "@/components/num"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { Gaari, Mill, Mulazim, Party } from "@/lib/database.types"
 import { NISBAT_LABEL, NISBAT_LIST, formatTareekh, nisbatKaJumla, partyKaNaam, todayPK } from "@/lib/format"
+import { getSupabase } from "@/lib/supabaseClient"
 import { cn } from "@/lib/utils"
 
 const dash = <span className="text-muted-foreground">—</span>
@@ -50,7 +51,7 @@ export const PARTY_FIELDS: FieldDef[] = [
   },
   { name: "mobile_number", label: "موبائل نمبر", type: "tel", placeholder: "03001234567" },
   { name: "mobile_number_2", label: "دوسرا موبائل نمبر", type: "tel", placeholder: "03001234567", hint: "اختیاری" },
-  { name: "gaon", label: "موضع", placeholder: "مثلاً: چک نمبر 12" },
+  { name: "gaon", label: "موضع / پتہ", placeholder: "مثلاً: چک نمبر 12 یا محلہ / گلی" },
   { name: "qism", label: "قسم", type: "select", options: PARTY_QISMEN, defaultValue: "کسان" },
   { name: "zamanat", label: ZAMANAT_LABEL, type: "textarea", placeholder: ZAMANAT_PLACEHOLDER, hint: ZAMANAT_HINT },
 ]
@@ -76,7 +77,7 @@ const partiesConfig: EntityConfig<Party> = {
         </div>
       ),
     },
-    { label: "موضع", cell: (r) => r.gaon || dash },
+    { label: "موضع / پتہ", cell: (r) => r.gaon || dash },
     {
       label: "موبائل نمبر",
       cell: (r) =>
@@ -141,9 +142,64 @@ const partiesConfig: EntityConfig<Party> = {
   ),
   deleteDescription: (r) => (
     <>
-      «{partyKaNaam(r)}» کا ریکارڈ حذف ہو جائے گا۔ اگر اس پارٹی کی پرچیاں یا کھاتہ اندراج موجود ہیں تو یہ حذف نہیں ہو گا۔
+      کھاتہ نمبر <Num>{r.khata_number}</Num> — «{partyKaNaam(r)}» کا کھاتہ مکمل حذف ہو جائے گا:{" "}
+      <strong className="text-destructive">کھاتے کے تمام اندراج اور اس کی تمام وزن پرچیاں بھی ساتھ حذف ہو جائیں گی</strong>، اور یہ واپس نہیں
+      آ سکتے۔ (مل ترسیل رجسٹر کے اندراج نام کے ساتھ باقی رہیں گے۔)
     </>
   ),
+  remove: async (r) => {
+    const { data, error } = await getSupabase().rpc("party_mukammal_hazf", { p_party_id: r.id })
+    if (error) throw error
+    const parchi = Number(data?.[0]?.parchi_count ?? 0)
+    const indraj = Number(data?.[0]?.indraj_count ?? 0)
+    const sath = [indraj > 0 && `${indraj} کھاتہ اندراج`, parchi > 0 && `${parchi} ${parchi === 1 ? "پرچی" : "پرچیاں"}`].filter(Boolean)
+    return sath.length ? `پارٹی حذف ہو گئی — ساتھ ${sath.join(" اور ")} بھی` : "پارٹی حذف ہو گئی"
+  },
+  duplicateCheck: (values, rows, recordId) => partyDuplicateCheck(values, rows, recordId),
+}
+
+/** نام کا موازنہ: فالتو خالی جگہ، چھوٹے بڑے حروف اور عربی ی / ک کا فرق نہیں گنا جاتا */
+const naamKaMoazna = (s: string | null | undefined) =>
+  (s ?? "").trim().replace(/\s+/g, " ").replace(/ي/g, "ی").replace(/ك/g, "ک").toLowerCase()
+
+/**
+ * ایک ہی نام کی پارٹی پہلے سے ہو تو:
+ *  - نام اور والد / ریفرینس کا نام دونوں ایک جیسے → محفوظ نہیں ہوتی (ڈیٹا بیس کا parties_naam_walid_unique بھی یہی روکتا ہے)
+ *  - صرف نام ایک جیسا → خبردار کرتا ہے (ایک ہی نام کے مختلف لوگ ہو سکتے ہیں)
+ */
+export const partyDuplicateCheck: DuplicateCheck<Party> = (values, rows, recordId) => {
+  const naam = naamKaMoazna(values.naam)
+  if (!naam) return null
+  const milte = rows.filter((p) => p.id !== recordId && naamKaMoazna(p.naam) === naam)
+  if (milte.length === 0) return null
+  const walid = naamKaMoazna(values.walid_ka_naam)
+  const hubahu = milte.find((p) => naamKaMoazna(p.walid_ka_naam) === walid)
+  const pehchan = (p: Party) => (
+    <span key={p.id} className="font-semibold">
+      کھاتہ نمبر <Num>{p.khata_number}</Num> — {partyKaNaam(p)}
+      {p.gaon && ` (${p.gaon})`}
+    </span>
+  )
+  if (hubahu)
+    return {
+      block: true,
+      message: <>یہ پارٹی پہلے سے موجود ہے: {pehchan(hubahu)}۔ ایک ہی پارٹی دوبارہ شامل نہیں ہو سکتی۔</>,
+    }
+  return {
+    block: false,
+    message: (
+      <>
+        اسی نام کی پارٹی پہلے سے موجود ہے:{" "}
+        {milte.slice(0, 3).map((p, i) => (
+          <span key={p.id}>
+            {i > 0 && "، "}
+            {pehchan(p)}
+          </span>
+        ))}
+        ۔ اگر یہ وہی ہے تو نئی نہ بنائیں؛ کوئی اور ہے تو والد / ریفرینس کا نام ضرور لکھیں۔
+      </>
+    ),
+  }
 }
 
 // ---------------------------------------------------------------- گاڑیاں

@@ -31,6 +31,8 @@ export type Database = {
           /** ضمانتی کاغذات کی تفصیل (چیک، اسٹامپ پیپر وغیرہ) */
           zamanat: string | null
           created_at: string
+          /** آخری ترمیم کا وقت — ٹرگر خود لکھتا ہے؛ کبھی ترمیم نہ ہوئی ہو تو null */
+          updated_at: string | null
         }
         Insert: {
           id?: string
@@ -44,6 +46,7 @@ export type Database = {
           qism?: string | null
           zamanat?: string | null
           created_at?: string
+          updated_at?: never
         }
         Update: Partial<Database["public"]["Tables"]["parties"]["Insert"]>
         Relationships: []
@@ -236,11 +239,14 @@ export type Database = {
           permit_number: string | null
           variety: string | null
           kul_wazan_kg: number
+          /** خالی گاڑی کا وزن (کلو) — بقایا وزن = کل − خالی */
+          khali_wazan_kg: number
           katauti_kg: number
-          /** خودکار: kul_wazan_kg - katauti_kg */
+          /** خودکار: kul_wazan_kg - khali_wazan_kg - katauti_kg */
           saafi_wazan_kg: number
           rate: number
           gaari_kiraya: number
+          /** ایپ میں «کل رقم» (پہلے «کرایہ مل») */
           mill_kiraya: number
           baqaya_saafi_raqam: number
           bank_naam: string | null
@@ -265,6 +271,7 @@ export type Database = {
           permit_number?: string | null
           variety?: string | null
           kul_wazan_kg: number
+          khali_wazan_kg?: number
           katauti_kg?: number
           saafi_wazan_kg?: never
           rate?: number
@@ -369,6 +376,10 @@ export type Database = {
       is_admin: {
         Args: Record<string, never>
         Returns: boolean
+      }
+      party_mukammal_hazf: {
+        Args: { p_party_id: string }
+        Returns: { parchi_count: number; indraj_count: number }[]
       }
     }
     Enums: Record<string, never>

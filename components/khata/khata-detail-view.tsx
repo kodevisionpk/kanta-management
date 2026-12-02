@@ -163,8 +163,8 @@ export function KhataDetailView({ params }: { params: Promise<{ partyId: string 
                       </span>
                     )}
                     {[p.mobile_number, p.mobile_number_2].filter(Boolean).map((m, i) => (
-                      <a key={i} href={`tel:${m}`} className="flex items-center gap-1 text-primary">
-                        <Phone className="size-3.5" />
+                      <a key={i} href={`tel:${m}`} className="flex items-center gap-1.5 text-base font-semibold text-foreground">
+                        <Phone className="size-4 text-primary" />
                         <Num>{m}</Num>
                       </a>
                     ))}

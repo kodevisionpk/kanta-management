@@ -17,7 +17,7 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { GAARI_FIELDS, PARTY_FIELDS } from "@/components/crud/entities"
+import { GAARI_FIELDS, PARTY_FIELDS, partyDuplicateCheck } from "@/components/crud/entities"
 import { RecordFormDialog } from "@/components/crud/record-form-dialog"
 import { Field, FormSection } from "@/components/form-section"
 import { JINSS_ICON } from "@/components/jinss"
@@ -598,6 +598,7 @@ export function WazanEntryForm() {
         table="parties"
         singular="کسان"
         fields={PARTY_FIELDS}
+        duplicateCheck={partyDuplicateCheck}
         prefill={{ naam: quickAdd?.search ?? "" }}
         onSaved={(row) => set("kisanId", row.id)}
       />

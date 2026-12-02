@@ -14,10 +14,12 @@ export function urduError(error: unknown): string {
     case "23503":
       return "یہ ریکارڈ پرچیوں یا کھاتے میں استعمال ہو رہا ہے، اس لیے حذف نہیں ہو سکتا۔"
     case "23505":
+      if (/parties_naam_walid/i.test(message)) return "اسی نام اور والد / ریفرینس کے نام کی پارٹی پہلے سے موجود ہے۔"
       return "یہ اندراج پہلے سے موجود ہے۔"
     case "23514":
       if (/serial/i.test(message)) return "کمپیوٹر پرچی سیریل نمبر میں صرف انگریزی حروف اور ہندسے لکھیں۔"
       if (/tareekh_tarteeb/i.test(message)) return "ملازمت چھوڑنے کی تاریخ شمولیت کی تاریخ سے پہلے نہیں ہو سکتی۔"
+      if (/khali_kam_ho/i.test(message)) return "خالی وزن کل وزن سے کم ہونا چاہیے۔"
       return "درج کی گئی قیمتیں درست نہیں — وزن اور کٹوتی دوبارہ چیک کریں۔"
     case "23502":
       return "ضروری خانے خالی ہیں۔"
@@ -26,6 +28,7 @@ export function urduError(error: unknown): string {
     case "PGRST303":
       return "اجازت نہیں ملی — براہِ کرم دوبارہ لاگ ان کریں۔"
     case "PGRST116":
+    case "P0002":
       return "ریکارڈ نہیں ملا۔"
     case "42P01":
     case "PGRST205":

@@ -16,7 +16,7 @@ import {
   type TablesInsert,
 } from "@/lib/database.types"
 import { urduError } from "@/lib/errors"
-import { formatMann, formatRaqam, formatTareekh, nisbatKaJumla, partyKaNaam } from "@/lib/format"
+import { formatKg, formatMann, formatRaqam, formatTareekh, nisbatKaJumla, partyKaNaam } from "@/lib/format"
 import { useGaariyan, useMills, useParties } from "@/lib/queries"
 import { getSupabase } from "@/lib/supabaseClient"
 import { cn } from "@/lib/utils"
@@ -36,6 +36,7 @@ type Draft = {
   permit: string
   variety: string
   kulKg: string
+  khaliKg: string
   katautiKg: string
   rate: string
   gaariKiraya: string
@@ -59,6 +60,7 @@ const EMPTY: Draft = {
   permit: "",
   variety: "",
   kulKg: "",
+  khaliKg: "",
   katautiKg: "",
   rate: "",
   gaariKiraya: "",
@@ -88,6 +90,7 @@ function fromRecord(r: MillTarseelWithRelations): Draft {
     permit: str(r.permit_number),
     variety: str(r.variety),
     kulKg: str(r.kul_wazan_kg),
+    khaliKg: Number(r.khali_wazan_kg) ? str(r.khali_wazan_kg) : "",
     katautiKg: Number(r.katauti_kg) ? str(r.katauti_kg) : "",
     rate: Number(r.rate) ? str(r.rate) : "",
     gaariKiraya: Number(r.gaari_kiraya) ? str(r.gaari_kiraya) : "",
@@ -98,7 +101,7 @@ function fromRecord(r: MillTarseelWithRelations): Draft {
   }
 }
 
-type Errors = Partial<Record<"khataDaar" | "mill" | "tareekh" | "kulKg" | "katautiKg" | "driverMobile", string>>
+type Errors = Partial<Record<"khataDaar" | "mill" | "tareekh" | "kulKg" | "khaliKg" | "katautiKg" | "driverMobile", string>>
 
 /** مل ترسیل کا فارم — نیا اندراج یا ترمیم۔ خانے اسی ترتیب میں جیسے شیٹ کے کالم */
 export function TarseelForm({
@@ -135,12 +138,13 @@ export function TarseelForm({
 
   const tareekh = draft.tareekh || today
   const kulKg = toNumber(draft.kulKg)
+  const khaliKg = toNumber(draft.khaliKg)
   const katautiKg = toNumber(draft.katautiKg)
   const rate = toNumber(draft.rate)
   const baqayaSaafiRaqam = toNumber(draft.baqayaSaafiRaqam)
   const onlineRaqam = toNumber(draft.onlineRaqam)
-  const h = tarseelHisaab({ kulWazanKg: kulKg, katautiKg, baqayaSaafiRaqam, onlineRaqam })
-  const kulSplit = mannAurKilo(Math.max(kulKg, 0))
+  const h = tarseelHisaab({ kulWazanKg: kulKg, khaliWazanKg: khaliKg, katautiKg, baqayaSaafiRaqam, onlineRaqam })
+  const baqayaSplit = mannAurKilo(Math.max(h.baqayaWazanKg, 0))
 
   const selectedParty = parties.data?.find((p) => p.id === draft.partyId) ?? null
   const selectedMill = mills.data?.find((m) => m.id === draft.millId) ?? null
@@ -152,8 +156,10 @@ export function TarseelForm({
   if (!millNaam) errors.mill = "شوگر مل منتخب کریں یا نام لکھیں"
   if (tareekh && today && tareekh > today) errors.tareekh = "آنے والی تاریخ درج نہیں ہو سکتی"
   if (!(kulKg > 0)) errors.kulKg = "کل وزن لکھیں"
+  if (khaliKg < 0) errors.khaliKg = "درست خالی وزن لکھیں"
+  else if (kulKg > 0 && khaliKg >= kulKg) errors.khaliKg = "خالی وزن کل وزن سے کم ہونا چاہیے"
   if (katautiKg < 0) errors.katautiKg = "درست کٹوتی لکھیں"
-  else if (kulKg > 0 && katautiKg > kulKg) errors.katautiKg = "کٹوتی کل وزن سے زیادہ نہیں ہو سکتی"
+  else if (kulKg > 0 && !errors.khaliKg && katautiKg > h.baqayaWazanKg) errors.katautiKg = "کٹوتی بقایا وزن سے زیادہ نہیں ہو سکتی"
   if (draft.driverMobile.trim() && !/^[0-9+\-\s]{7,15}$/.test(draft.driverMobile.trim()))
     errors.driverMobile = "درست موبائل نمبر لکھیں"
   const shown: Errors = submitted ? errors : {}
@@ -203,6 +209,7 @@ export function TarseelForm({
       permit_number: text(draft.permit),
       variety: text(draft.variety),
       kul_wazan_kg: kulKg,
+      khali_wazan_kg: khaliKg,
       katauti_kg: katautiKg,
       rate,
       gaari_kiraya: toNumber(draft.gaariKiraya),
@@ -300,7 +307,7 @@ export function TarseelForm({
             />
           </Field>
           {/* 4 */}
-          <Field label="ٹوکن نمبر" htmlFor="t-token" hint="حروف، ہندسے اور نشان سب لکھ سکتے ہیں">
+          <Field label="ٹوکن نمبر / کمپیوٹر سیریل نمبر" htmlFor="t-token" hint="حروف، ہندسے اور نشان سب لکھ سکتے ہیں">
             <CodeInput id="t-token" value={draft.token} onChange={(v) => set("token", v)} placeholder="مثلاً: A-1234/25" />
           </Field>
           {/* 5 */}
@@ -336,8 +343,17 @@ export function TarseelForm({
             <Input id="t-builty" className="h-11" autoComplete="off" value={draft.builty} onChange={(e) => set("builty", e.target.value)} placeholder="مثلاً: لیاقت پور اڈا" />
           </Field>
           {/* 9 */}
-          <Field label="پرمٹ نمبر" htmlFor="t-permit">
-            <CodeInput id="t-permit" value={draft.permit} onChange={(v) => set("permit", v)} placeholder="مثلاً: P-55/2026" />
+          <Field label="پرمٹ نمبر / نام" htmlFor="t-permit" hint="پرمٹ کا نمبر یا جس کے نام پرمٹ ہے">
+            <Input
+              id="t-permit"
+              dir="auto"
+              className="h-11"
+              autoComplete="off"
+              spellCheck={false}
+              value={draft.permit}
+              onChange={(e) => set("permit", e.target.value)}
+              placeholder="مثلاً: P-55/2026 یا علی احمد"
+            />
           </Field>
           {/* 10 */}
           <Field label="ورائٹی" htmlFor="t-variety">
@@ -348,34 +364,42 @@ export function TarseelForm({
             <NumInput id="t-kul" unit="کلو" value={draft.kulKg} onChange={(v) => set("kulKg", v)} invalid={Boolean(shown.kulKg)} />
           </Field>
           {/* 12 */}
-          <Field label="من / کلو" htmlFor="t-mann" hint="کل وزن — 40 کلو کا ایک من">
-            <Readout id="t-mann">
-              <Num value={kulSplit.mann} /> <small>من</small> <Num format="kg" value={kulSplit.kilo} /> <small>کلو</small>
-            </Readout>
+          <Field label="خالی وزن" htmlFor="t-khali" error={shown.khaliKg} hint="خالی گاڑی کا وزن">
+            <NumInput id="t-khali" unit="کلو" value={draft.khaliKg} onChange={(v) => set("khaliKg", v)} invalid={Boolean(shown.khaliKg)} />
           </Field>
           {/* 13 */}
+          <Field
+            label="بقایا وزن"
+            htmlFor="t-baqaya-wazan"
+            hint={h.baqayaWazanKg > 0 ? `کل وزن − خالی وزن = ${formatKg(h.baqayaWazanKg)} کلو` : "کل وزن − خالی وزن (40 کلو کا ایک من)"}
+          >
+            <Readout id="t-baqaya-wazan">
+              <Num value={baqayaSplit.mann} /> <small>من</small> <Num format="kg" value={baqayaSplit.kilo} /> <small>کلو</small>
+            </Readout>
+          </Field>
+          {/* 14 */}
           <Field label="کٹوتی" htmlFor="t-katauti" error={shown.katautiKg}>
             <NumInput id="t-katauti" unit="کلو" value={draft.katautiKg} onChange={(v) => set("katautiKg", v)} invalid={Boolean(shown.katautiKg)} />
           </Field>
-          {/* 14 */}
-          <Field label="صافی وزن" htmlFor="t-saafi" hint={h.saafiWazanKg > 0 ? `${formatMann(h.saafiMann)} من` : "کل وزن − کٹوتی"}>
+          {/* 15 */}
+          <Field label="صافی وزن" htmlFor="t-saafi" hint={h.saafiWazanKg > 0 ? `${formatMann(h.saafiMann)} من` : "بقایا وزن − کٹوتی"}>
             <Readout id="t-saafi">
               <Num format="kg" value={Math.max(h.saafiWazanKg, 0)} /> <small>کلو</small>
             </Readout>
           </Field>
-          {/* 15 */}
+          {/* 16 — ڈیٹا بیس میں mill_kiraya */}
+          <Field label="کل رقم" htmlFor="t-kul-raqam">
+            <NumInput id="t-kul-raqam" unit="روپے" value={draft.millKiraya} onChange={(v) => set("millKiraya", v)} />
+          </Field>
+          {/* 17 */}
           <Field label="ریٹ (فی من)" htmlFor="t-rate">
             <NumInput id="t-rate" unit="روپے" value={draft.rate} onChange={(v) => set("rate", v)} />
           </Field>
-          {/* 16 */}
+          {/* 18 */}
           <Field label="گاڑی کرایہ" htmlFor="t-gaari-kiraya">
             <NumInput id="t-gaari-kiraya" unit="روپے" value={draft.gaariKiraya} onChange={(v) => set("gaariKiraya", v)} />
           </Field>
-          {/* 17 */}
-          <Field label="کرایہ مل" htmlFor="t-mill-kiraya">
-            <NumInput id="t-mill-kiraya" unit="روپے" value={draft.millKiraya} onChange={(v) => set("millKiraya", v)} />
-          </Field>
-          {/* 18 */}
+          {/* 19 */}
           <Field
             label="بقایا صافی رقم"
             htmlFor="t-baqaya-saafi"
@@ -383,15 +407,15 @@ export function TarseelForm({
           >
             <NumInput id="t-baqaya-saafi" unit="روپے" value={draft.baqayaSaafiRaqam} onChange={(v) => set("baqayaSaafiRaqam", v)} />
           </Field>
-          {/* 19 */}
+          {/* 20 */}
           <Field label="بینک کا نام" htmlFor="t-bank">
             <Input id="t-bank" dir="auto" className="h-11" autoComplete="off" value={draft.bank} onChange={(e) => set("bank", e.target.value)} placeholder="مثلاً: حبیب بینک" />
           </Field>
-          {/* 20 */}
+          {/* 21 */}
           <Field label="آن لائن رقم" htmlFor="t-online">
             <NumInput id="t-online" unit="روپے" value={draft.onlineRaqam} onChange={(v) => set("onlineRaqam", v)} />
           </Field>
-          {/* 21 */}
+          {/* 22 */}
           <Field label="بقایا جات" htmlFor="t-baqaya-jaat" hint="بقایا صافی رقم − آن لائن رقم">
             <Readout id="t-baqaya-jaat" className={cn(h.baqayaJaat < 0 && "text-destructive")}>
               <Raqam value={h.baqayaJaat} />

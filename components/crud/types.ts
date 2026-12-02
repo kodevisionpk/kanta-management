@@ -38,6 +38,16 @@ export type FieldDef = {
   }
 }
 
+/**
+ * فارم بھرتے وقت ملتا جلتا ریکارڈ ڈھونڈنا (مثلاً ایک ہی نام کی پارٹی)۔
+ * block: true ہو تو محفوظ نہیں ہوتا؛ ورنہ صرف خبردار کرتا ہے
+ */
+export type DuplicateCheck<T> = (
+  values: Record<string, string>,
+  rows: T[],
+  recordId: string | null,
+) => { block: boolean; message: ReactNode } | null
+
 export type ColumnDef<T> = {
   label: string
   cell: (row: T) => ReactNode
@@ -63,5 +73,8 @@ export type EntityConfig<T extends { id: string }> = {
   cardMeta?: (row: T) => ReactNode
   rowActions?: (row: T) => ReactNode
   deleteDescription: (row: T) => ReactNode
+  /** عام حذف (ایک قطار) کی بجائے اپنا طریقہ — کامیابی کا پیغام واپس کرے، غلطی پر throw */
+  remove?: (row: T) => Promise<string>
+  duplicateCheck?: DuplicateCheck<T>
   footer?: (rows: T[]) => ReactNode
 }

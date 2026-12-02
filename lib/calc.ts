@@ -54,22 +54,26 @@ export function khudkarKatauti(khalisWazanKg: number, feesad: number, unit: Kata
 
 /**
  * مل ترسیل رجسٹر کا حساب — supabase/schema.sql کے mill_tarseel کے خودکار کالموں جیسا:
- *   صافی وزن = کل وزن − کٹوتی؛ بقایا جات = بقایا صافی رقم − آن لائن رقم
+ *   بقایا وزن = کل وزن − خالی وزن؛ صافی وزن = بقایا وزن − کٹوتی؛ بقایا جات = بقایا صافی رقم − آن لائن رقم
  * (بقایا صافی رقم منشی خود لکھتا ہے)
  */
 export function tarseelHisaab({
   kulWazanKg,
+  khaliWazanKg,
   katautiKg,
   baqayaSaafiRaqam,
   onlineRaqam,
 }: {
   kulWazanKg: number
+  khaliWazanKg: number
   katautiKg: number
   baqayaSaafiRaqam: number
   onlineRaqam: number
 }) {
-  const saafiWazanKg = round(kulWazanKg - katautiKg, 3)
+  const baqayaWazanKg = round(kulWazanKg - khaliWazanKg, 3)
+  const saafiWazanKg = round(baqayaWazanKg - katautiKg, 3)
   return {
+    baqayaWazanKg,
     saafiWazanKg,
     saafiMann: round(saafiWazanKg / KG_PER_MANN, 3),
     baqayaJaat: round(baqayaSaafiRaqam - onlineRaqam, 2),
